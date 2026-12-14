@@ -1,0 +1,93 @@
+# Reaps dev-tool processes left behind by ended Claude Code sessions.
+# A process is an orphan when walking up its parents through dev-tool processes reaches a
+# missing parent (or a reused PID) before reaching a live owner such as claude.exe, Code.exe,
+# a terminal or explorer. Owned trees of live sessions are never touched.
+# Modes:
+#   Sweep       kill orphans now (SessionStart, or the detached run spawned by SessionEnd)
+#   SessionEnd  read the hook payload; unless reason=clear, spawn a detached Sweep that waits
+#               for this session's claude.exe to exit, so its leftovers die right away
+param(
+  [ValidateSet('Sweep', 'SessionEnd')][string]$Mode = 'Sweep',
+  [int]$WaitForPid = 0,
+  [int]$MinAgeSeconds = 60,
+  [switch]$DryRun,
+  [switch]$Quiet
+)
+$ErrorActionPreference = 'SilentlyContinue'
+$logDir = Join-Path $env:USERPROFILE '.claude\logs'
+$logFile = Join-Path $logDir 'reaper.log'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+function Write-Log($msg) { Add-Content -Path $logFile -Value ("{0} [{1}] {2}" -f (Get-Date -Format 's'), $Mode, $msg) }
+
+$devTools = 'bash.exe', 'sh.exe', 'cmd.exe', 'node.exe', 'npm.exe', 'npx.exe', 'pnpm.exe', 'yarn.exe', 'bun.exe',
+  'deno.exe', 'esbuild.exe', 'python.exe', 'pythonw.exe', 'uv.exe', 'uvx.exe', 'gh.exe', 'git.exe',
+  'powershell.exe', 'pwsh.exe'
+$browsers = 'chrome.exe', 'msedge.exe', 'firefox.exe', 'chromium.exe'
+# Browsers count only when an automation tool launched them; the user's own browser often has a dead parent.
+$automationMarker = 'remote-debugging|playwright|ms-playwright|marionette|--headless|-headless|chrome-devtools-mcp'
+$neverKill = 'Docker\\Docker|Docker/Docker|Microsoft VS Code|\\.vscode\\extensions|reap-orphans\.ps1'
+
+if ($Mode -eq 'SessionEnd') {
+  $payload = $null
+  try { $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch {}
+  if ($payload -and $payload.reason -eq 'clear') { exit 0 }  # /clear keeps the same process and its MCP servers
+  $procs = @{}; Get-CimInstance Win32_Process | ForEach-Object { $procs[[int]$_.ProcessId] = $_ }
+  $cur = $procs[$PID]; $claudePid = 0; $guard = 0
+  while ($cur -and $guard -lt 20) {
+    if ($cur.Name -eq 'claude.exe') { $claudePid = [int]$cur.ProcessId; break }
+    $cur = $procs[[int]$cur.ParentProcessId]; $guard++
+  }
+  $sweepArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Mode Sweep -WaitForPid $claudePid -Quiet"
+  Start-Process -FilePath 'powershell.exe' -ArgumentList $sweepArgs -WindowStyle Hidden
+  Write-Log "spawned detached sweep waiting for claude pid $claudePid (reason=$($payload.reason))"
+  exit 0
+}
+
+if ($WaitForPid -gt 0) {
+  Wait-Process -Id $WaitForPid -Timeout 180
+  Start-Sleep -Seconds 3
+}
+
+$all = Get-CimInstance Win32_Process
+$byId = @{}; foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }
+$now = Get-Date
+
+function Test-Target($p) {
+  if ($p.CommandLine -match $neverKill) { return $false }
+  if ($p.Name -in $devTools) { return $true }
+  return ($p.Name -in $browsers -and $p.CommandLine -match $automationMarker)
+}
+
+function Test-Orphan($p) {
+  $cur = $p; $guard = 0
+  while ($guard -lt 50) {
+    $par = $byId[[int]$cur.ParentProcessId]
+    if (-not $par -or $par.CreationDate -gt $cur.CreationDate) { return $true }
+    if (-not (Test-Target $par)) { return $false }  # reached a live owner (claude.exe, Code.exe, terminal, explorer, service)
+    $cur = $par; $guard++
+  }
+  return $false
+}
+
+$orphans = $all | Where-Object {
+  [int]$_.ProcessId -ne $PID -and
+  (Test-Target $_) -and
+  ($now - $_.CreationDate).TotalSeconds -ge $MinAgeSeconds -and
+  (Test-Orphan $_)
+}
+
+$killed = 0
+foreach ($o in $orphans) {
+  $cmd = if ($o.CommandLine) { $o.CommandLine.Substring(0, [Math]::Min(120, $o.CommandLine.Length)) } else { '' }
+  $line = "{0} {1} started {2} :: {3}" -f $o.ProcessId, $o.Name, $o.CreationDate.ToString('MM-dd HH:mm'), $cmd
+  if ($DryRun) { "WOULD_KILL $line"; continue }
+  Stop-Process -Id $o.ProcessId -Force
+  if ($?) { $killed++; Write-Log "killed $line" }
+}
+
+if ($DryRun) { "DRY_RUN orphans=$(@($orphans).Count)"; exit 0 }
+if ($killed -gt 0) {
+  Write-Log "total killed $killed"
+  if (-not $Quiet) { '{"systemMessage":"Reaper: killed ' + $killed + ' orphan process(es) left by ended sessions. Log: ~/.claude/logs/reaper.log"}' }
+}
+exit 0

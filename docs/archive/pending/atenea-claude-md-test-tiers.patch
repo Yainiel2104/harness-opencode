@@ -1,0 +1,25 @@
+commit c0797659e22e0e119363c854f922d00624c6c999
+Author: Yainiel2104 <yainiel.aguilar2104@gmail.com>
+Date:   Tue Oct 20 17:15:33 2026 -0300
+
+    docs: add tiered test verification to CLAUDE.md
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 5e5f213..28835e0 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -111,6 +111,14 @@ Stack: Node 24, Express 5, TypeScript, Prisma 7, PostgreSQL 18 + TimescaleDB, Re
+ - Migraciones: el SQL se genera con `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` contra `atenea_test`, se guarda en `prisma/migrations/<timestamp>_<nombre>/migration.sql` (con el SQL que Prisma no expresa agregado a mano) y se aplica con `npx prisma migrate deploy` a `atenea` y `atenea_test`. Prohibidos `migrate reset`, `db push` y `migrate dev`. Después de cambiar el esquema, `npx prisma generate`.
+ - Tests de base: corren contra `atenea_test` (el `globalSetup` aplica las migraciones) y escriben dentro de `withRollback`.
+ 
++## Verificación por niveles
++La suite del backend es de integración contra Postgres y Redis y corre en serie (`fileParallelism: false`): correrla entera en cada fase fue la mitad del tiempo de F3. Estos niveles mandan sobre cualquier instrucción de skill que pida "la suite completa antes de commitear".
++- Por fase (backend): `npx vitest run --changed HEAD~1 --bail 1` (o `npx vitest related --run <archivos>`) más `npx tsc --noEmit --incremental --tsBuildInfoFile .cache/tsc.buildinfo`. App: `npx jest --findRelatedTests <archivos> --runInBand --passWithNoTests`.
++- Excepción: si la fase toca `prisma/`, `src/common/__tests__/setup/`, `.env*`, `vitest.config.ts` o `package.json`, corre la suite completa; la detección de tests relacionados no ve el esquema ni el setup.
++- Si el nivel por fase selecciona cero tests, verificar que sea lo esperado antes de darlo por verde.
++- Por bloque: `npx vitest run --reporter=dot --bail 1` en `backend/` (y `npm test` en `app/` si se tocó).
++- Final: `npm run verify` en `backend/` y `app/`, más `npm run test:responsive`.
++
+ ## Catálogo de métricas
+ - Cada métrica es una entrada del registro del módulo `metrics` (id, nombre, fuente, fórmula, campos, breakdowns, formato). Agregar una métrica es agregar una entrada, no una pantalla.
+ - Las fórmulas siguen `Catálogo de métricas AteneADS.html`. Cada una con tests de casos conocidos, divisiones por cero incluidas.

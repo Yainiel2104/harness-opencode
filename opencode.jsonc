@@ -1,0 +1,91 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "default_agent": "build",
+
+  // Modo clásico: el principal planifica y orquesta; un subagente por fase implementa.
+  // El mapeo de roles vive en docs/modelos.md. Cambiar un modelo es cambiar su
+  // frontmatter en agents/ y esta línea.
+  // Rutas ancladas al home: en la configuración global, una ruta relativa se resuelve
+  // contra el directorio de trabajo, no contra este archivo. Comprobado: con rutas
+  // relativas las reglas no llegaban al modelo; con `~/` sí.
+  "instructions": [
+    "~/.config/opencode/instructions/persona-gentleman.md",
+    "~/.config/opencode/rules/*.md"
+  ],
+
+  "permissions": [
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "grep", "resource": "*", "effect": "allow" },
+    { "action": "glob", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "webfetch", "resource": "*", "effect": "allow" },
+    { "action": "websearch", "resource": "*", "effect": "allow" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "subagent", "resource": "*", "effect": "allow" },
+
+    // Igual que el harness original: .env se puede leer y editar (decisión del dueño).
+    { "action": "read", "resource": "**/.env*", "effect": "allow" },
+    { "action": "edit", "resource": "**/.env*", "effect": "allow" },
+
+    { "action": "shell", "resource": "rm -rf /", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf /*", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf ~", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf ~/*", "effect": "deny" },
+    { "action": "shell", "resource": "sudo rm -rf *", "effect": "deny" },
+    { "action": "shell", "resource": "git push --force*", "effect": "ask" },
+    { "action": "shell", "resource": "git push -f*", "effect": "ask" },
+    { "action": "shell", "resource": "git reset --hard*", "effect": "ask" },
+    { "action": "shell", "resource": "git worktree add*", "effect": "deny" },
+    { "action": "shell", "resource": "git worktree remove --force*", "effect": "deny" },
+    { "action": "shell", "resource": "git worktree prune*", "effect": "deny" }
+  ],
+
+  "compaction": {
+    "auto": true,
+    "keep": { "tokens": 15000 },
+    "buffer": "15%"
+  },
+
+  "worktree": {
+    "directory": ".worktrees"
+  },
+
+  // Dependencia externa: superpowers (MIT) trae las skills de brainstorming, TDD,
+  // debugging y verificación que el flujo nombra. Se instala como plugin para que
+  // registre sus skills nativamente.
+  "plugins": [
+    "superpowers@git+https://github.com/obra/superpowers.git#v7.0.2"
+  ],
+
+  "mcp": {
+    "servers": {
+      "engram": {
+        "type": "local",
+        "command": ["{env:LOCALAPPDATA}/engram/bin/engram.exe", "mcp", "--tools=agent"],
+        "enabled": true
+      },
+      "context7": {
+        "type": "local",
+        "command": ["npx", "-y", "--package=@upstash/context7-mcp@2.2.5", "--", "context7-mcp"],
+        "enabled": true
+      },
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest"],
+        "enabled": true
+      },
+      "chrome-devtools": {
+        "type": "local",
+        "command": ["npx", "-y", "chrome-devtools-mcp@latest"],
+        "enabled": true
+      }
+    }
+  },
+
+  "formatter": true,
+  "watcher": {
+    "ignore": [".worktrees/**", "node_modules/**", "dist/**", "coverage/**"]
+  }
+}

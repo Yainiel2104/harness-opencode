@@ -1,0 +1,17 @@
+# Estado local de OpenCode: sesiones, telemetría del plugin, logs y locks.
+state/
+*.log
+
+# Dependencias y artefactos de pruebas
+node_modules/
+coverage/
+*.tmp
+
+# Credenciales: nunca se versionan
+.env
+.env.*
+*.pem
+*.key
+
+# Sandbox de pruebas de la migración
+.sandbox/

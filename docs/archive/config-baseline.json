@@ -1,0 +1,76 @@
+{
+  "_comment": "Known-good baseline for /config-audit. Re-captured 2026-08-26 after: rules/ layer, UI-aware Stop gate, memory consolidated on Engram, expo scoped per-project, attribution off. Stop prompt hook removed 2026-10-30.",
+  "global_claude_md_bytes": 3546,
+  "global_claude_md_max_bytes": 6000,
+  "mcp_servers_local_expected": [],
+  "mcp_servers_via_plugins_expected": [
+    "context7",
+    "chrome-devtools-mcp",
+    "playwright"
+  ],
+  "enabled_plugins_expected": {
+    "engram@engram": true,
+    "superpowers@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "chrome-devtools-mcp@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true,
+    "expo@claude-plugins-official": false
+  },
+  "hook_events_expected": [
+    "SessionStart",
+    "PostToolUse",
+    "Stop"
+  ],
+  "hook_must_not_contain": [
+    "UserPromptSubmit"
+  ],
+  "permission_default_mode": "auto",
+  "permission_allow_max_rules": 90,
+  "status_line_expected": "node ~/.claude/statusline.js",
+  "cleanup_period_days_expected": 30,
+  "sdd_doc_present": true,
+  "settings_must_not_match": [
+    "password:",
+    "mt5-",
+    "Bash\\(node -e \\\":\\*\\)"
+  ],
+  "cli_tools_expected": [
+    "rg",
+    "fd",
+    "bat",
+    "sd",
+    "eza",
+    "gh"
+  ],
+  "claude_md_must_not_contain": [
+    "Engram Persistent Memory — Protocol",
+    "Agent Teams Lite — Orchestrator Instructions",
+    "## SDD Workflow (Spec-Driven Development)",
+    "## Model Assignments",
+    "UI work is not done until it has been SEEN",
+    "Green tests ≠ correct",
+    "For risk-bearing code (auth, upload/PII"
+  ],
+  "stop_hook_types_expected": [
+    "command"
+  ],
+  "rules_dir_expected": [
+    "ui-verification.md",
+    "tests.md",
+    "risk-bearing-code.md"
+  ],
+  "auto_memory_expected": {
+    "user": false,
+    "project_exceptions": {
+      "Red Kainet": true
+    }
+  },
+  "auto_memory_note": "Native auto memory is OFF globally (Engram is the memory system). Red Kainet keeps it ON via .claude/settings.local.json because its memory/MEMORY.md is a hand-curated master index with 58 links into memory/ecosistema/ (286 files) — not accumulated auto memory.",
+  "expo_plugin_note": "expo is OFF at user scope (24 skills = 59% of the skill listing, ~2.9k tokens) and re-enabled via .claude/settings.local.json in the only 3 projects that use it: Magos's Kronos, Red Kainet (KAINET/apps/mobile + Tribu Social), Vora.",
+  "attribution_expected": {
+    "commit": ""
+  },
+  "attribution_note": "attribution.commit takes a STRING on 2.1.246. Boolean false and null FAIL validation (`claude doctor` reports 'Expected string'). Empty string is the valid way to ask for no trailer.",
+  "workspace_trust_note": "As of 2026-08-26 NO workspace under Documents/Proyectos is trusted (hasTrustDialogAccepted). Red Kainet loses 96 permissions.allow entries because of it, and per-project settings that are gated on trust (autoMemoryEnabled among them) may not apply. Fix: open the project interactively once and accept, or set projects[<abs path>].hasTrustDialogAccepted in ~/.claude.json."
+}

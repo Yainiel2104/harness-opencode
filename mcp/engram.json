@@ -1,0 +1,7 @@
+{
+  "args": [
+    "mcp",
+    "--tools=agent"
+  ],
+  "command": "${LOCALAPPDATA}/engram/bin/engram.exe"
+}
